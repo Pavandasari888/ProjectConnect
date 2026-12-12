@@ -1,0 +1,27 @@
+# Python & Virtual Environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node & Frontend Build
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Local Toolchains & Environment
+.tools/
+.env
+*.env.local
+
+# Local Database & Uploaded Storage
+*.db
+*.sqlite
+*.sqlite3
+backend/storage/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
