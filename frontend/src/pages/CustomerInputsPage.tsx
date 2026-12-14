@@ -34,7 +34,6 @@ export function CustomerInputsPage() {
     project_id: "",
     title: "",
     description: "",
-    client_contact_name: "",
     required_by_date: new Date().toISOString().slice(0, 10),
     follow_up_remarks: "",
   });
@@ -100,7 +99,6 @@ export function CustomerInputsPage() {
           project_id: Number(form.project_id),
           title: form.title || null,
           description: form.description,
-          client_contact_name: form.client_contact_name || null,
           required_by_date: form.required_by_date,
           follow_up_remarks: form.follow_up_remarks || null,
         }),
@@ -110,7 +108,6 @@ export function CustomerInputsPage() {
         project_id: "",
         title: "",
         description: "",
-        client_contact_name: "",
         required_by_date: new Date().toISOString().slice(0, 10),
         follow_up_remarks: "",
       });
@@ -274,7 +271,7 @@ export function CustomerInputsPage() {
                   <p className="mt-1 text-sm text-slate-800 whitespace-pre-wrap">{item.description}</p>
                 </div>
                 <div className="text-right text-xs text-slate-500">
-                  <div>Client Contact: <strong>{item.client_contact_name}</strong></div>
+                  <div>Client: <strong>{item.client_name}</strong></div>
                   <div>Required by: <strong className={item.status === "Overdue" ? "text-rose-600" : ""}>{item.required_by_date}</strong></div>
                   <div>Recorded by: {item.requested_by_name} on {item.requested_date}</div>
                 </div>
@@ -378,15 +375,9 @@ export function CustomerInputsPage() {
             <label className="label-text">Detailed Description / Client Instruction *</label>
             <textarea rows={3} required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="input-field" />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="label-text">Client Contact</label>
-              <input type="text" placeholder="Optional (defaults to project client)" value={form.client_contact_name} onChange={(e) => setForm({ ...form, client_contact_name: e.target.value })} className="input-field" />
-            </div>
-            <div>
-              <label className="label-text">Required By Date *</label>
-              <input type="date" required value={form.required_by_date} onChange={(e) => setForm({ ...form, required_by_date: e.target.value })} className="input-field" />
-            </div>
+          <div>
+            <label className="label-text">Required By Date *</label>
+            <input type="date" required value={form.required_by_date} onChange={(e) => setForm({ ...form, required_by_date: e.target.value })} className="input-field" />
           </div>
           <div>
             <label className="label-text">Follow-up Notes</label>

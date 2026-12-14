@@ -9,6 +9,7 @@ from app.core.deps import (
     assert_document_view_access,
     assert_involved_dept_admin,
     assert_project_access,
+    assert_project_creator,
     get_accessible_project_ids,
     get_current_user,
     get_user_document_access_level,
@@ -112,6 +113,7 @@ def _serialize_milestone(m: ProjectMilestone, dept_lookup: Optional[dict] = None
         department_name=dept.name if dept else "",
         title=m.title,
         milestone_type=m.milestone_type,
+        is_project_timeline=m.is_project_timeline,
         preceding_department=m.preceding_department,
         description=m.description,
         start_date=m.start_date,
@@ -361,6 +363,25 @@ def list_projects(
 
     projects = query.order_by(Project.id.desc()).all()
     return [serialize_project(db, p) for p in projects]
+
+
+@router.get("/next-code")
+def get_next_project_code(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return the next unused PRJ-YYYY-NNN code across all active and archived projects."""
+    year = date.today().year
+    prefix = f"PRJ-{year}-"
+    existing_codes = {
+        row[0].upper()
+        for row in db.query(Project.project_code).all()
+        if row[0]
+    }
+    seq = 1
+    while f"{prefix}{seq:03d}" in existing_codes:
+        seq += 1
+    return {"next_code": f"{prefix}{seq:03d}"}
 
 
 class DepartmentInvitationCreateRequest(BaseModel):
@@ -626,8 +647,17 @@ def create_project(
         )
 
     code = payload.project_code.strip().upper()
-    if db.query(Project).filter(Project.project_code == code).first():
-        raise HTTPException(status_code=400, detail=f"Project ID '{code}' already exists.")
+    existing_proj = db.query(Project).filter(Project.project_code == code).first()
+    if existing_proj:
+        if existing_proj.is_deleted:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Project ID '{code}' was previously used by a deleted/archived project and cannot be reused. Please choose a different Project ID.",
+            )
+        raise HTTPException(
+            status_code=400,
+            detail=f"Project ID '{code}' already exists (it may belong to another department). Please choose a unique Project ID.",
+        )
     if payload.priority not in VALID_PRIORITIES:
         raise HTTPException(status_code=400, detail="Invalid project priority.")
     if payload.status not in VALID_PROJECT_STATUSES:
@@ -837,7 +867,7 @@ def delete_project(
     db: Session = Depends(get_db),
 ):
     """Soft-delete a project after explicit name confirmation while preserving audit & historical records."""
-    project = assert_involved_dept_admin(db, current_user, project_id, oversight_flag="can_view_all_projects")
+    project = assert_project_creator(db, current_user, project_id)
     if payload.confirm_project_name.strip() != project.name.strip():
         raise HTTPException(
             status_code=400,
@@ -1067,7 +1097,7 @@ def remove_department_from_project(
     db: Session = Depends(get_db),
 ):
     """Remove a department & its members from active project access while preserving all historical records."""
-    project = assert_involved_dept_admin(db, current_user, project_id)
+    project = assert_project_creator(db, current_user, project_id)
     pd = (
         db.query(ProjectDepartment)
         .filter(ProjectDepartment.project_id == project_id, ProjectDepartment.department_id == department_id)
@@ -1489,7 +1519,7 @@ def update_project(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = assert_involved_dept_admin(db, current_user, project_id, oversight_flag="can_view_all_projects")
+    project = assert_project_creator(db, current_user, project_id)
 
     if payload.project_code is not None:
         new_code = payload.project_code.strip().upper()
@@ -1545,7 +1575,7 @@ def delete_project(
     db: Session = Depends(get_db),
 ):
     """Soft-delete a project after explicit name confirmation while preserving audit & historical records."""
-    project = assert_involved_dept_admin(db, current_user, project_id, oversight_flag="can_view_all_projects")
+    project = assert_project_creator(db, current_user, project_id)
     if payload.confirm_project_name.strip() != project.name.strip():
         raise HTTPException(
             status_code=400,
@@ -1775,7 +1805,7 @@ def remove_department_from_project(
     db: Session = Depends(get_db),
 ):
     """Remove a department & its members from active project access while preserving all historical records."""
-    project = assert_involved_dept_admin(db, current_user, project_id)
+    project = assert_project_creator(db, current_user, project_id)
     pd = (
         db.query(ProjectDepartment)
         .filter(ProjectDepartment.project_id == project_id, ProjectDepartment.department_id == department_id)
@@ -2188,7 +2218,7 @@ def add_department_to_project(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = assert_involved_dept_admin(db, current_user, project_id)
+    project = assert_project_creator(db, current_user, project_id)
     dept = db.query(Department).filter(Department.id == payload.department_id).first()
     if not dept:
         raise HTTPException(status_code=404, detail="Department not found.")
@@ -2484,6 +2514,103 @@ def assign_project_member(
     db.commit()
     return serialize_project(db, _load_project(db, project_id))
 
+
+class BatchProjectMembersRequest(BaseModel):
+    user_ids: List[int] = []
+    project_role: str = "Team Member"
+    can_upload_docs: bool = True
+    can_view_confidential: bool = False
+    reason: Optional[str] = None
+
+
+@router.post("/{project_id}/members/batch", response_model=ProjectOut)
+def assign_project_members_batch(
+    project_id: int,
+    payload: BatchProjectMembersRequest,
+    current_user: User = Depends(require_roles("department_admin")),
+    db: Session = Depends(get_db),
+):
+    """Add multiple engineers from the manager's own department to an ongoing project in one operation."""
+    project = assert_involved_dept_admin(db, current_user, project_id)
+    if not current_user.department_id:
+        raise HTTPException(status_code=403, detail="Manager must belong to a department.")
+    if not payload.user_ids:
+        raise HTTPException(status_code=400, detail="Select at least one engineer to add.")
+
+    pd = (
+        db.query(ProjectDepartment)
+        .filter(ProjectDepartment.project_id == project_id, ProjectDepartment.department_id == current_user.department_id)
+        .first()
+    )
+    if not pd:
+        raise HTTPException(status_code=400, detail="Your department is not active in this project.")
+
+    unique_ids = list(dict.fromkeys(payload.user_ids))
+    added_names: List[str] = []
+    for uid_val in unique_ids:
+        target = (
+            db.query(User)
+            .filter(User.id == uid_val, User.is_active == True, User.is_deleted == False)
+            .first()
+        )
+        if not target:
+            raise HTTPException(status_code=404, detail=f"Engineer #{uid_val} not found or inactive.")
+        if target.department_id != current_user.department_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Department Managers can only assign engineers belonging to their own department.",
+            )
+        existing = (
+            db.query(ProjectMember)
+            .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == target.id)
+            .first()
+        )
+        if not existing:
+            db.add(
+                ProjectMember(
+                    project_id=project_id,
+                    user_id=target.id,
+                    project_role=payload.project_role,
+                    can_upload_docs=payload.can_upload_docs,
+                    can_view_confidential=payload.can_view_confidential,
+                    assigned_by_id=current_user.id,
+                )
+            )
+            db.add(
+                ProjectAssignmentHistory(
+                    project_id=project_id,
+                    department_id=current_user.department_id,
+                    action_type="Added",
+                    engineer_id=target.id,
+                    changed_by_id=current_user.id,
+                    reason=payload.reason.strip() if payload.reason else f"Assigned as {payload.project_role}",
+                )
+            )
+            create_notification(
+                db=db,
+                user_id=target.id,
+                project_id=project_id,
+                event_type="EMPLOYEE_ASSIGNED",
+                title=f"Assigned to {project.project_code}",
+                message=f"You have been assigned to '{project.name}' ({project.project_code}) as {payload.project_role}.",
+                entity_type="project",
+                entity_id=project_id,
+            )
+            added_names.append(target.full_name)
+
+    if added_names:
+        log_activity(
+            db=db,
+            actor_id=current_user.id,
+            project_id=project_id,
+            department_id=current_user.department_id,
+            action="PROJECT_MEMBER_ASSIGNED",
+            entity_type="project",
+            entity_id=project_id,
+            details=f"{current_user.full_name} added {', '.join(added_names)} to {project.project_code}.",
+        )
+    db.commit()
+    return serialize_project(db, _load_project(db, project_id))
 
 
 class ReplaceProjectMemberRequest(BaseModel):
@@ -2829,7 +2956,16 @@ def list_project_milestones(
         .order_by(ProjectMilestone.due_date.asc(), ProjectMilestone.id.asc())
         .all()
     )
-    return [_serialize_milestone(m) for m in rows]
+    role_name = current_user.role.name if current_user.role else ""
+    visible = []
+    for m in rows:
+        if m.is_project_timeline or m.milestone_type == "IPDS":
+            visible.append(m)
+        elif role_name == "super_admin":
+            visible.append(m)
+        elif current_user.department_id == m.department_id:
+            visible.append(m)
+    return [_serialize_milestone(m) for m in visible]
 
 
 @router.post("/{project_id}/milestones", response_model=ProjectMilestoneOut, status_code=status.HTTP_201_CREATED)
@@ -2839,16 +2975,24 @@ def create_project_milestone(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    assert_involved_dept_admin(db, current_user, project_id)
+    project = assert_involved_dept_admin(db, current_user, project_id)
+    role_name = current_user.role.name if current_user.role else ""
+    if role_name == "department_admin" and payload.department_id != current_user.department_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Department Managers can only create milestones for their own department.",
+        )
     dept = db.query(Department).filter(Department.id == payload.department_id).first()
     if not dept:
         raise HTTPException(status_code=404, detail="Department not found.")
+    include_in_timeline = bool(payload.is_project_timeline) and (project.created_by_id == current_user.id)
     ms = ProjectMilestone(
         project_id=project_id,
         department_id=dept.id,
         title=payload.title.strip(),
         description=payload.description,
         due_date=payload.due_date,
+        is_project_timeline=include_in_timeline,
         status="Pending",
         created_by_id=current_user.id,
     )
@@ -2865,19 +3009,23 @@ def create_project_milestone(
         details=f"Added {dept.name} milestone '{ms.title}' (due {ms.due_date}).",
     )
     db.commit()
-    return ProjectMilestoneOut(
-        id=ms.id,
-        project_id=ms.project_id,
-        department_id=ms.department_id,
-        department_code=dept.code,
-        department_name=dept.name,
-        title=ms.title,
-        description=ms.description,
-        due_date=ms.due_date,
-        completed_date=ms.completed_date,
-        status=ms.status,
-        is_overdue=ms.due_date < date.today(),
-    )
+    return _serialize_milestone(_load_milestone(db, project_id, ms.id))
+
+
+@router.post("/{project_id}/milestones/{milestone_id}/promote-timeline", response_model=ProjectMilestoneOut)
+def toggle_milestone_project_timeline(
+    project_id: int,
+    milestone_id: int,
+    include: bool = Query(default=True),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Explicitly include or exclude a milestone in the project-wide timeline (Project Creator only)."""
+    assert_project_creator(db, current_user, project_id)
+    ms = _load_milestone(db, project_id, milestone_id)
+    ms.is_project_timeline = include
+    db.commit()
+    return _serialize_milestone(_load_milestone(db, project_id, milestone_id))
 
 
 @router.patch("/{project_id}/milestones/{milestone_id}", response_model=ProjectMilestoneOut)
@@ -2907,6 +3055,12 @@ def update_project_milestone(
     prev_progress = ms.progress_percent
     prev_due = ms.due_date
 
+    if payload.title is not None and is_admin:
+        ms.title = payload.title.strip()
+    if payload.is_project_timeline is not None:
+        proj = db.query(Project).filter(Project.id == project_id).first()
+        if proj and proj.created_by_id == current_user.id:
+            ms.is_project_timeline = payload.is_project_timeline
     if payload.assigned_engineer_id is not None:
         ms.assigned_engineer_id = payload.assigned_engineer_id or None
     if payload.responsible_manager_id is not None and is_admin:
@@ -3207,7 +3361,20 @@ def get_project_activity(
             joinedload(ActivityLog.actor).joinedload(User.role),
             joinedload(ActivityLog.department),
         )
-        .filter(ActivityLog.project_id == project_id)
+        .filter(
+            ActivityLog.project_id == project_id,
+            ~ActivityLog.action.in_([
+                "LOGIN",
+                "LOGOUT",
+                "AUTH_LOGIN",
+                "AUTH_LOGOUT",
+                "USER_LOGIN",
+                "USER_LOGOUT",
+                "LOGIN_FAILED",
+                "SESSION_START",
+                "SESSION_END",
+            ]),
+        )
         .order_by(ActivityLog.created_at.desc())
         .limit(80)
         .all()
@@ -4817,6 +4984,8 @@ def get_project_journey(
     ipds_ts = None
     for ms in milestones:
         is_ipds = ms.milestone_type == "IPDS"
+        if not is_ipds and not ms.is_project_timeline:
+            continue
         if is_ipds and ms.status == "Completed":
             ipds_reached = True
             ipds_ts = ms.completed_at or ms.updated_at

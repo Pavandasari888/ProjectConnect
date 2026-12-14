@@ -61,6 +61,7 @@ class ProjectMilestoneInput(BaseModel):
     title: str = Field(min_length=2, max_length=180)
     description: Optional[str] = None
     due_date: date
+    is_project_timeline: bool = False
 
 
 class ProjectCreateRequest(BaseModel):
@@ -177,6 +178,8 @@ class MilestoneAttachmentOut(BaseModel):
 
 
 class MilestoneUpdateRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=2, max_length=180)
+    is_project_timeline: Optional[bool] = None
     status: Optional[str] = None
     progress_percent: Optional[int] = Field(default=None, ge=0, le=100)
     weight: Optional[float] = Field(default=None, gt=0, le=100)
@@ -202,6 +205,7 @@ class ProjectMilestoneOut(BaseModel):
     department_name: str
     title: str
     milestone_type: str = "STANDARD"
+    is_project_timeline: bool = False
     preceding_department: Optional[str] = None
     description: Optional[str] = None
     start_date: Optional[date] = None

@@ -123,7 +123,6 @@ class CustomerInputCreateRequest(BaseModel):
     department_id: Optional[int] = None
     title: Optional[str] = Field(default=None, max_length=220)
     description: str = Field(min_length=3)
-    client_contact_name: Optional[str] = None
     required_by_date: date
     follow_up_remarks: Optional[str] = None
 
@@ -152,7 +151,7 @@ class CustomerInputOut(BaseModel):
     description: str
     requested_by_id: int
     requested_by_name: str
-    client_contact_name: str
+    client_name: str
     requested_date: date
     required_by_date: date
     status: str

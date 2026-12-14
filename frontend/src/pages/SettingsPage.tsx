@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 export function SettingsPage() {
   const { user, refreshUser } = useAuth();
@@ -62,7 +63,17 @@ export function SettingsPage() {
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Account Settings</h1>
-        <p className="text-sm text-slate-500">Manage your profile information and password.</p>
+        <p className="text-sm text-slate-500">Manage your profile information, appearance theme, and password.</p>
+      </div>
+
+      <div className="card p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Appearance & Theme</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Choose Light Mode, Dark Mode, or System Default. Your preference is saved to your account.
+          </p>
+        </div>
+        <ThemeToggle />
       </div>
 
       <div className="card p-6">

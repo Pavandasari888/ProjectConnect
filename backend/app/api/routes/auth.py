@@ -103,6 +103,11 @@ def update_me(
         current_user.job_title = payload.job_title.strip() or None
     if payload.phone is not None:
         current_user.phone = payload.phone.strip() or None
+    if payload.theme_preference is not None:
+        pref = payload.theme_preference.strip().lower()
+        if pref not in ("light", "dark", "system"):
+            raise HTTPException(status_code=400, detail="theme_preference must be 'light', 'dark', or 'system'.")
+        current_user.theme_preference = pref
 
     log_activity(
         db=db,

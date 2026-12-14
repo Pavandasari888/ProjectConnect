@@ -20,7 +20,6 @@ export function DocumentCardModal({
   doc,
   mode,
   salesDepartmentId,
-  members = [],
   tasks = [],
   isAdmin = false,
   onClose,
@@ -86,8 +85,6 @@ export function DocumentCardModal({
   }, [doc?.id, mode]);
 
   if (!doc || !mode) return null;
-
-  const deptMembers = members.filter((m) => m.department_id === doc.department_id);
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -433,16 +430,7 @@ export function DocumentCardModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="label-text">Assigned Engineer</label>
-              <select value={assignedEngineerId} onChange={(e) => setAssignedEngineerId(e.target.value)} className="input-field">
-                <option value="">Unassigned</option>
-                {deptMembers.map((m) => (
-                  <option key={m.user_id} value={m.user_id}>{m.full_name}</option>
-                ))}
-              </select>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="label-text">Planned Start Date</label>
               <input type="date" value={plannedStartDate} onChange={(e) => setPlannedStartDate(e.target.value)} className="input-field" />

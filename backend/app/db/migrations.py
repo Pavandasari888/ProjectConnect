@@ -9,6 +9,7 @@ COLUMN_MIGRATIONS = {
     "users": [
         ("is_deleted", "BOOLEAN NOT NULL DEFAULT 0"),
         ("deleted_at", "DATETIME"),
+        ("theme_preference", "VARCHAR(20) NOT NULL DEFAULT 'system'"),
     ],
     "projects": [
         ("is_deleted", "BOOLEAN NOT NULL DEFAULT 0"),
@@ -40,6 +41,7 @@ COLUMN_MIGRATIONS = {
         ("blocker_description", "TEXT"),
         ("pending_inputs", "TEXT"),
         ("last_updated_by_id", "INTEGER"),
+        ("is_project_timeline", "BOOLEAN DEFAULT 0 NOT NULL"),
     ],
     "documents": [
         ("is_placeholder_card", "BOOLEAN NOT NULL DEFAULT 0"),

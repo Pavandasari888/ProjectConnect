@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -65,20 +65,27 @@ type TabKey =
 
 export function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const isDeptAdmin = user?.role === "department_admin";
-  const canManageProject = isDeptAdmin || user?.role === "super_admin";
 
-  const [tab, setTab] = useState<TabKey>("overview");
+  const [tab, setTab] = useState<TabKey>(() => {
+    const t = searchParams.get("tab") as TabKey | null;
+    return t || "overview";
+  });
   const [project, setProject] = useState<Project | null>(null);
+  const isProjectCreator = Boolean(project && user && (project.created_by_id === user.id || user.role === "super_admin"));
   const [overview, setOverview] = useState<ProjectOverviewSummaryOut | null>(null);
   const [timelines, setTimelines] = useState<ProjectTimeline[]>([]);
   const [milestones, setMilestones] = useState<ProjectMilestone[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [tasks, setTasks] = useState<ProjectTaskItem[]>([]);
   const [taskStatusFilter, setTaskStatusFilter] = useState("");
-  const [activeTaskId, setActiveTaskId] = useState<number | null>(null);
+  const [activeTaskId, setActiveTaskId] = useState<number | null>(() => {
+    const tid = searchParams.get("taskId");
+    return tid ? Number(tid) : null;
+  });
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
   const [taskForm, setTaskForm] = useState({
     title: "",
@@ -132,7 +139,7 @@ export function ProjectDetailPage() {
   const [addDeptOpen, setAddDeptOpen] = useState(false);
   const [addDeptId, setAddDeptId] = useState("");
   const [assignMemberOpen, setAssignMemberOpen] = useState(false);
-  const [assignUserId, setAssignUserId] = useState("");
+  const [batchEngineerIds, setBatchEngineerIds] = useState<number[]>([]);
   const [assignRole, setAssignRole] = useState("Department Engineer");
 
   const [tlOpen, setTlOpen] = useState(false);
@@ -265,26 +272,6 @@ export function ProjectDetailPage() {
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add department");
-    }
-  };
-
-  const handleAssignMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    try {
-      await apiRequest(`/projects/${project.id}/members`, {
-        method: "POST",
-        body: JSON.stringify({
-          user_id: Number(assignUserId),
-          project_role: assignRole,
-          can_upload_docs: true,
-        }),
-      });
-      setAssignMemberOpen(false);
-      setMsg("Employee assigned to project and notified.");
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to assign member");
     }
   };
 
@@ -509,7 +496,7 @@ export function ProjectDetailPage() {
     { key: "communication", label: "Communication" },
     { key: "milestones", label: `Milestones (${milestones.length})` },
     { key: "history", label: "Audit History" },
-    ...(canManageProject ? [{ key: "settings" as TabKey, label: "Project Settings" }] : []),
+    ...(isProjectCreator ? [{ key: "settings" as TabKey, label: "Project Settings" }] : []),
   ];
 
   const uninvolvedDepts = allDepts.filter((d) => !project.involved_department_codes.includes(d.code));
@@ -642,12 +629,7 @@ export function ProjectDetailPage() {
                 {isDeptAdmin && (
                   <button
                     onClick={() => {
-                      const available = directory.filter(
-                        (u) =>
-                          u.department_id &&
-                          project.departments.some((d) => d.department_id === u.department_id && d.is_involved)
-                      );
-                      setAssignUserId(available[0] ? String(available[0].id) : "");
+                      setBatchEngineerIds([]);
                       setAssignMemberOpen(true);
                     }}
                     className="text-xs font-semibold text-navy-700 hover:underline inline-flex items-center gap-1"
@@ -872,7 +854,7 @@ export function ProjectDetailPage() {
             <p className="text-sm text-slate-600">
               All four departments are visible for project-wide coordination. Only involved departments can manage their files.
             </p>
-            {isDeptAdmin && uninvolvedDepts.length > 0 && (
+            {isProjectCreator && uninvolvedDepts.length > 0 && (
               <button
                 onClick={() => {
                   setAddDeptId(String(uninvolvedDepts[0].id));
@@ -931,7 +913,7 @@ export function ProjectDetailPage() {
                 <ProgressBar value={d.progress_percent} label={`${d.name} Progress`} />
 
                 {d.is_involved && (
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2 pt-1">
                     <button
                       onClick={() => {
                         setSelectedDeptFilter(String(d.department_id));
@@ -941,15 +923,59 @@ export function ProjectDetailPage() {
                     >
                       View {d.name} Documents
                     </button>
-                    <button
-                      onClick={() => {
-                        setSelectedDeptFilter(String(d.department_id));
-                        setTab("pending");
-                      }}
-                      className="btn-secondary text-xs py-1 px-2.5"
-                    >
-                      View Pending
-                    </button>
+                    {isDeptAdmin && d.department_id === user?.department_id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBatchEngineerIds([]);
+                          setAssignMemberOpen(true);
+                        }}
+                        className="btn-primary text-xs py-1 px-2.5"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" /> Add Engineers
+                      </button>
+                    )}
+                  </div>
+                )}
+                {isDeptAdmin && d.is_involved && d.department_id === user?.department_id && d.assigned_employees.length > 0 && (
+                  <div className="space-y-1 border-t border-slate-100 pt-2 text-xs">
+                    <div className="font-semibold text-slate-700">Manage {d.name} Team:</div>
+                    {d.assigned_employees.map((m) => (
+                      <div key={m.user_id} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1">
+                        <span>{m.full_name} <span className="text-slate-400">• {m.project_role}</span></span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const candidates = directory.filter(
+                                (u) =>
+                                  u.role === "employee" &&
+                                  u.department_id === d.department_id &&
+                                  u.id !== m.user_id &&
+                                  !project.members.some((pm) => pm.user_id === u.id)
+                              );
+                              setReplaceTarget({
+                                user_id: m.user_id,
+                                full_name: m.full_name,
+                                department_id: d.department_id,
+                              });
+                              setReplaceNewUserId(candidates[0] ? String(candidates[0].id) : "");
+                              setReplaceReason("");
+                            }}
+                            className="text-navy-700 hover:underline font-semibold"
+                          >
+                            Replace
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMember(m.user_id, m.full_name)}
+                            className="text-rose-600 hover:underline font-semibold"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -1400,9 +1426,6 @@ export function ProjectDetailPage() {
                           <span>Progress: <strong>{d.progress_percent ?? 0}%</strong></span>
                           <span>Due: <strong>{d.expected_completion_date || "—"}</strong></span>
                         </div>
-                        {d.assigned_engineer_name && (
-                          <div>Owner: <span className="font-medium text-slate-800">{d.assigned_engineer_name}</span></div>
-                        )}
                         {d.current_work_description && (
                           <div className="text-slate-600 line-clamp-2">{d.current_work_description}</div>
                         )}
@@ -1774,7 +1797,7 @@ export function ProjectDetailPage() {
                     </div>
                     <p className="text-slate-800">{ci.description}</p>
                     <div className="mt-1 text-[11px] text-slate-400">
-                      Contact: {ci.client_contact_name} • Required by {ci.required_by_date}
+                      Client: {ci.client_name} • Required by {ci.required_by_date}
                     </div>
                   </div>
                 ))}
@@ -1812,13 +1835,16 @@ export function ProjectDetailPage() {
             {milestones.map((m) => (
               <div key={m.id} className="card p-4 flex items-center justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold text-navy-700">{m.department_name}</span>
                     {m.milestone_type === "IPDS" && (
                       <span className="rounded bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800">
                         IPDS Handover
                       </span>
                     )}
+                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${m.is_project_timeline ? "bg-blue-100 text-blue-800" : "bg-slate-100 text-slate-600"}`}>
+                      {m.is_project_timeline ? "In Project Timeline" : "Dept-Private"}
+                    </span>
                     <StatusBadge value={m.is_overdue ? "Overdue" : m.status} />
                   </div>
                   <div className="mt-1 font-bold text-slate-900">{m.title}</div>
@@ -1831,11 +1857,28 @@ export function ProjectDetailPage() {
                     Due: {m.due_date} {m.completed_date ? `• Completed: ${m.completed_date}` : ""}
                   </div>
                 </div>
-                {isDeptAdmin && m.status !== "Completed" && (
-                  <button onClick={() => handleCompleteMilestone(m.id)} className="btn-secondary text-xs">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Complete
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {isProjectCreator && m.milestone_type !== "IPDS" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiRequest(
+                          `/projects/${project.id}/milestones/${m.id}/promote-timeline?include=${!m.is_project_timeline}`,
+                          { method: "POST" }
+                        );
+                        await loadAll();
+                      }}
+                      className="btn-secondary text-xs"
+                    >
+                      {m.is_project_timeline ? "Remove from Timeline" : "Include in Project Timeline"}
+                    </button>
+                  )}
+                  {isDeptAdmin && m.status !== "Completed" && (
+                    <button onClick={() => handleCompleteMilestone(m.id)} className="btn-secondary text-xs">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Complete
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -1878,19 +1921,62 @@ export function ProjectDetailPage() {
         </form>
       </Modal>
 
-      <Modal open={assignMemberOpen} onClose={() => setAssignMemberOpen(false)} title="Assign Employee to Project">
-        <form onSubmit={handleAssignMember} className="space-y-4">
+      <Modal open={assignMemberOpen} onClose={() => setAssignMemberOpen(false)} title={`Add ${user?.department_name || ""} Engineers to Project`}>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (batchEngineerIds.length === 0) {
+              setError("Select at least one engineer.");
+              return;
+            }
+            setError("");
+            try {
+              await apiRequest(`/projects/${project.id}/members/batch`, {
+                method: "POST",
+                body: JSON.stringify({
+                  user_ids: batchEngineerIds,
+                  project_role: assignRole || "Team Member",
+                }),
+              });
+              setAssignMemberOpen(false);
+              setBatchEngineerIds([]);
+              setMsg("Engineers added to project.");
+              await loadAll();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Failed to add engineers");
+            }
+          }}
+          className="space-y-4 text-xs"
+        >
           <div>
-            <label className="label-text">Employee</label>
-            <select value={assignUserId} onChange={(e) => setAssignUserId(e.target.value)} className="input-field">
+            <label className="label-text">Select Engineers from {user?.department_name || "Your Department"} (Multi-Select)</label>
+            <div className="max-h-48 overflow-y-auto space-y-1.5 rounded-lg border border-slate-200 p-2.5 bg-slate-50">
               {directory
-                .filter((u) => u.department_id && project.departments.some((d) => d.department_id === u.department_id && d.is_involved))
-                .map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.full_name} ({u.department_name})
-                  </option>
-                ))}
-            </select>
+                .filter(
+                  (u) =>
+                    u.role === "employee" &&
+                    u.department_id === user?.department_id &&
+                    !project.members.some((pm) => pm.user_id === u.id)
+                )
+                .map((u) => {
+                  const checked = batchEngineerIds.includes(u.id);
+                  return (
+                    <label key={u.id} className="flex items-center gap-2 rounded bg-white border border-slate-200 px-2.5 py-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setBatchEngineerIds((prev) =>
+                            checked ? prev.filter((id) => id !== u.id) : [...prev, u.id]
+                          )
+                        }
+                      />
+                      <span className="font-semibold text-slate-800">{u.full_name}</span>
+                      <span className="text-slate-400">{u.job_title || "Engineer"}</span>
+                    </label>
+                  );
+                })}
+            </div>
           </div>
           <div>
             <label className="label-text">Project Role</label>
@@ -1898,7 +1984,7 @@ export function ProjectDetailPage() {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setAssignMemberOpen(false)} className="btn-secondary">Cancel</button>
-            <button type="submit" className="btn-primary">Assign Employee</button>
+            <button type="submit" className="btn-primary">Add Selected Engineers</button>
           </div>
         </form>
       </Modal>
@@ -2002,8 +2088,8 @@ export function ProjectDetailPage() {
         onSaved={loadAll}
       />
 
-      {/* TAB 9: PROJECT SETTINGS (Department Admins & Super Admin Project Manager) */}
-      {tab === "settings" && canManageProject && (
+      {/* TAB 9: PROJECT SETTINGS (Project Creator Only) */}
+      {tab === "settings" && isProjectCreator && (
         <div className="space-y-6">
           {/* 9A. Edit Project Metadata & Dates */}
           <form onSubmit={handleSaveProjectSettings} className="card p-5 space-y-4">
@@ -2079,10 +2165,7 @@ export function ProjectDetailPage() {
               </div>
               <button
                 onClick={() => {
-                  const available = directory.filter(
-                    (u) => u.role === "employee" && u.department_id === user?.department_id
-                  );
-                  setAssignUserId(available[0] ? String(available[0].id) : "");
+                  setBatchEngineerIds([]);
                   setAssignMemberOpen(true);
                 }}
                 className="btn-secondary text-xs"

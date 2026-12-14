@@ -47,9 +47,7 @@ def _assert_client_input_dept_access(user: User, item: CustomerInput) -> None:
     """Client Inputs are strictly private to the originating department."""
     lvl = get_role_level(user)
     if lvl == 0:
-        if perm_flag(user, "can_view_all_projects"):
-            return
-        raise HTTPException(status_code=403, detail="Client Inputs are private to the originating department.")
+        return
     if user.department_id != item.department_id:
         raise HTTPException(
             status_code=403,
@@ -97,7 +95,7 @@ def serialize_input(item: CustomerInput) -> CustomerInputOut:
         description=item.description,
         requested_by_id=item.requested_by_id,
         requested_by_name=item.requested_by.full_name if item.requested_by else "",
-        client_contact_name=item.client_contact_name,
+        client_name=item.project.client_name if item.project else "",
         requested_date=item.requested_date,
         required_by_date=item.required_by_date,
         status=_effective_status(item),
@@ -158,10 +156,7 @@ def list_customer_inputs(
 
     # Strict department-private visibility
     lvl = get_role_level(current_user)
-    if lvl == 0:
-        if not perm_flag(current_user, "can_view_all_projects"):
-            return []
-    else:
+    if lvl != 0:
         if not current_user.department_id:
             return []
         query = query.filter(CustomerInput.department_id == current_user.department_id)
@@ -187,7 +182,6 @@ def create_customer_input(
         raise HTTPException(status_code=403, detail="You can only record Client Inputs for your own department.")
 
     dept_id = current_user.department_id
-    contact_name = (payload.client_contact_name or project.client_name).strip()
 
     item = CustomerInput(
         project_id=payload.project_id,
@@ -195,7 +189,7 @@ def create_customer_input(
         title=payload.title.strip() if payload.title else None,
         description=payload.description.strip(),
         requested_by_id=current_user.id,
-        client_contact_name=contact_name,
+        client_contact_name=project.client_name,
         requested_date=date.today(),
         required_by_date=payload.required_by_date,
         status="Awaiting Response",

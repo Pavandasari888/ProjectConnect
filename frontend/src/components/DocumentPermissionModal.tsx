@@ -13,7 +13,7 @@ interface DocumentPermissionModalProps {
   onUpdated: () => Promise<void> | void;
 }
 
-const ACCESS_LEVELS = ["View", "Download", "Edit", "No Access"] as const;
+const ACCESS_LEVELS = ["View", "Edit", "No Access"] as const;
 
 export function DocumentPermissionModal({
   doc,
@@ -155,8 +155,7 @@ export function DocumentPermissionModal({
                 className="input-field"
               >
                 <option value="View">View (Read-only)</option>
-                <option value="Download">Download (View &amp; Download)</option>
-                <option value="Edit">Edit (View, Download &amp; Update)</option>
+                <option value="Edit">Edit (View &amp; Update)</option>
                 <option value="No Access">No Access (Explicit Block)</option>
               </select>
             </div>
@@ -188,7 +187,7 @@ export function DocumentPermissionModal({
                         : `Department: ${p.department_name}`}
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      Level: <strong>{p.access_level || (p.can_edit ? "Edit" : p.can_download ? "Download" : "View")}</strong>
+                      Level: <strong>{p.access_level || (p.can_edit ? "Edit" : "View")}</strong>
                       {p.granted_by_name ? ` • Granted by ${p.granted_by_name}` : ""}
                     </div>
                   </div>

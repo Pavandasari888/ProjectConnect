@@ -54,6 +54,54 @@ export function NotificationsPage({ onUnreadChange }: { onUnreadChange?: () => v
     await load();
   };
 
+  const resolveNotificationRoute = (n: NotificationItem): string | null => {
+    const et = (n.entity_type || "").toLowerCase();
+    const ev = (n.event_type || "").toUpperCase();
+    if (ev === "DEPARTMENT_INVITATION") return "/projects";
+    if (et === "task" && n.project_id && n.entity_id) {
+      return `/projects/${n.project_id}?tab=tasks&taskId=${n.entity_id}`;
+    }
+    if (et === "document" && n.entity_id) {
+      return `/documents/${n.entity_id}`;
+    }
+    if (et === "customer_input" && n.project_id) {
+      return `/customer-inputs?project_id=${n.project_id}${n.entity_id ? `&inputId=${n.entity_id}` : ""}`;
+    }
+    if (et === "milestone" && n.project_id) {
+      return `/projects/${n.project_id}?tab=milestones${n.entity_id ? `&milestoneId=${n.entity_id}` : ""}`;
+    }
+    if (et === "change_request" || ev.includes("ENGINEERING_CHANGE")) {
+      return `/change-requests${n.project_id ? `?project_id=${n.project_id}` : ""}`;
+    }
+    if (ev.includes("EMPLOYEE_ASSIGNED") || ev.includes("MEMBER_REMOVED") || ev.includes("MEMBER_REPLACED")) {
+      return n.project_id ? `/projects/${n.project_id}?tab=departments` : "/projects";
+    }
+    if (n.project_id) return `/projects/${n.project_id}`;
+    return null;
+  };
+
+  const handleOpenNotification = async (n: NotificationItem) => {
+    setError("");
+    if (!n.is_read) {
+      try {
+        await apiRequest(`/notifications/${n.id}/read`, { method: "POST" });
+        onUnreadChange?.();
+      } catch {
+        // continue navigation
+      }
+    }
+    if (n.event_type === "PROJECT_CREATED_OPPORTUNITY" && n.project_id && user?.role === "department_admin") {
+      await openInvitationPreview(n);
+      return;
+    }
+    const target = resolveNotificationRoute(n);
+    if (target) {
+      navigate(target);
+    } else {
+      await load();
+    }
+  };
+
   const markAllRead = async () => {
     await apiRequest("/notifications/mark-all-read", { method: "POST" });
     await load();
@@ -177,10 +225,13 @@ export function NotificationsPage({ onUnreadChange }: { onUnreadChange?: () => v
           {items.length === 0 ? (
             <div className="card p-8 text-center text-sm text-slate-500">No notifications to display.</div>
           ) : (
-            items.map((n) => (
+            items.map((n) => {
+              const targetRoute = resolveNotificationRoute(n);
+              return (
               <div
                 key={n.id}
-                className={`card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                onClick={() => handleOpenNotification(n)}
+                className={`card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 cursor-pointer hover:border-navy-400 transition-colors ${
                   !n.is_read ? "border-navy-300 bg-navy-50/30" : ""
                 }`}
               >
@@ -197,13 +248,18 @@ export function NotificationsPage({ onUnreadChange }: { onUnreadChange?: () => v
                     {new Date(n.created_at).toLocaleString()}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {n.event_type === "PROJECT_CREATED_OPPORTUNITY" && n.project_id && user?.role === "department_admin" && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  {n.event_type === "PROJECT_CREATED_OPPORTUNITY" && n.project_id && user?.role === "department_admin" ? (
                     <button onClick={() => openInvitationPreview(n)} className="btn-primary text-xs">
                       <Building2 className="h-3.5 w-3.5" />
-                      <span>Review & Participate</span>
+                      <span>Review &amp; Participate</span>
                     </button>
-                  )}
+                  ) : targetRoute ? (
+                    <button onClick={() => handleOpenNotification(n)} className="btn-primary text-xs">
+                      <span>Open Record</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
                   {!n.is_read && (
                     <button onClick={() => markRead(n.id)} className="btn-secondary text-xs">
                       Mark Read
@@ -211,7 +267,8 @@ export function NotificationsPage({ onUnreadChange }: { onUnreadChange?: () => v
                   )}
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : (

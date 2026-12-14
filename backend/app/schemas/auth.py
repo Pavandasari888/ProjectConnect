@@ -33,6 +33,7 @@ class UserOut(BaseModel):
     job_title: Optional[str] = None
     phone: Optional[str] = None
     is_active: bool
+    theme_preference: str = "system"
     last_login_at: Optional[datetime] = None
     created_at: datetime
     permissions: UserPermissionOut = UserPermissionOut()
@@ -58,6 +59,7 @@ class UserOut(BaseModel):
             job_title=user.job_title,
             phone=user.phone,
             is_active=user.is_active,
+            theme_preference=getattr(user, "theme_preference", "system") or "system",
             last_login_at=user.last_login_at,
             created_at=user.created_at,
             permissions=perms,
@@ -79,6 +81,7 @@ class ProfileUpdateRequest(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
     job_title: Optional[str] = Field(default=None, max_length=120)
     phone: Optional[str] = Field(default=None, max_length=50)
+    theme_preference: Optional[str] = Field(default=None, max_length=20)
 
 
 class ChangePasswordRequest(BaseModel):

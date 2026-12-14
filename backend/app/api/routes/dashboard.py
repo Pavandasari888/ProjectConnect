@@ -229,7 +229,7 @@ def get_role_dashboard(
             "project_id": i.project_id,
             "project_code": i.project.project_code if i.project else "",
             "description": i.description,
-            "client_contact_name": i.client_contact_name,
+            "client_name": i.project.client_name if i.project else "",
             "required_by_date": i.required_by_date,
             "status": "Overdue" if i.status in ("Requested", "Awaiting Response") and i.required_by_date < today else i.status,
         }

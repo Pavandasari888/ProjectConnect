@@ -138,13 +138,8 @@ def get_accessible_project_ids(db: Session, user: User) -> Optional[List[int]]:
     } & active_ids
 
     if role_name == "super_admin":
-        created_ids = {
-            p[0]
-            for p in db.query(Project.id)
-            .filter(Project.is_deleted == False, Project.created_by_id == user.id)
-            .all()
-        }
-        return list(member_ids | created_ids)
+        # Project Management Department has automatic monitoring access to every active project
+        return None
 
     if role_name == "department_admin":
         dept_ids = set()
@@ -199,6 +194,18 @@ def assert_involved_dept_admin(
     )
 
 
+def assert_project_creator(db: Session, user: User, project_id: int) -> Project:
+    """Enforce that only the permanent Project Creator (or Project Management) can modify project-wide settings, rename, delete, or change departments."""
+    project = assert_project_access(db, user, project_id)
+    role_name = user.role.name if user.role else ""
+    if project.created_by_id != user.id and role_name != "super_admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the permanent Project Creator or Project Management can modify overall project settings, rename, delete, or change departments.",
+        )
+    return project
+
+
 _ACCESS_RANK = {"No Access": 0, "View": 1, "Download": 2, "Edit": 3, "Manage": 4}
 
 
@@ -219,12 +226,8 @@ def get_user_document_access_level(db: Session, user: User, doc: Document) -> st
     role_name = user.role.name if user.role else ""
     if role_name == "super_admin":
         if perm_flag(user, "can_view_confidential_docs"):
-            return "Manage" if perm_flag(user, "can_view_all_projects") else "Download"
-        if doc.is_confidential:
-            return "No Access"
-        if perm_flag(user, "can_view_all_projects") or (doc.project and doc.project.created_by_id == user.id):
-            return "View"
-        return "No Access"
+            return "Manage"
+        return "View"
 
     # Owning department access
     if user.department_id == doc.department_id:

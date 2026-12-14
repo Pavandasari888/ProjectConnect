@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
+import { ThemeToggle } from "../components/ThemeToggle";
 import {
   LayoutDashboard,
   FolderKanban,
@@ -18,7 +19,6 @@ import {
   X,
   ShieldCheck,
   CalendarRange,
-  KeyRound,
   ScrollText,
   ClipboardList,
 } from "lucide-react";
@@ -44,23 +44,20 @@ export function AppShell({ children, unreadCount = 0 }: AppShellProps) {
 
   const navItems: NavItem[] = (() => {
     if (user.role === "super_admin") {
-      const items: NavItem[] = [
-        { to: "/", label: "System Dashboard", icon: LayoutDashboard },
+      return [
+        { to: "/", label: "Project Management", icon: LayoutDashboard },
+        { to: "/projects", label: "All Projects", icon: FolderKanban },
+        { to: "/tasks", label: "Tasks", icon: ClipboardList },
+        { to: "/documents", label: "Documents", icon: FileText },
+        { to: "/change-requests", label: "Engineering Changes", icon: GitPullRequest },
+        { to: "/reports", label: "Portfolio Reports", icon: BarChart3 },
         { to: "/users", label: "User Management", icon: Users },
-        { to: "/departments", label: "Department Management", icon: Building2 },
-        { to: "/access-control", label: "Access Control", icon: KeyRound },
-        { to: "/audit-logs", label: "Audit Logs", icon: ScrollText },
+        { to: "/departments", label: "Departments", icon: Building2 },
+        { to: "/audit-logs", label: "Audit History", icon: ScrollText },
         { to: "/system-settings", label: "System Settings", icon: Settings },
+        { to: "/notifications", label: "Notifications", icon: Bell },
+        { to: "/settings", label: "My Profile", icon: ShieldCheck },
       ];
-      if (user.permissions?.can_view_all_projects) {
-        items.push({ to: "/projects", label: "Oversight: Projects", icon: FolderKanban });
-      }
-      if (user.permissions?.can_view_all_reports) {
-        items.push({ to: "/reports", label: "Oversight: Reports", icon: BarChart3 });
-      }
-      items.push({ to: "/notifications", label: "Notifications", icon: Bell });
-      items.push({ to: "/settings", label: "My Profile", icon: ShieldCheck });
-      return items;
     }
 
     if (user.role === "department_admin") {
@@ -102,7 +99,7 @@ export function AppShell({ children, unreadCount = 0 }: AppShellProps) {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex h-screen overflow-hidden bg-slate-50">
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-navy-950/50 lg:hidden"
@@ -111,7 +108,7 @@ export function AppShell({ children, unreadCount = 0 }: AppShellProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-navy-900 text-slate-200 transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen w-64 shrink-0 flex-col overflow-hidden bg-navy-900 text-slate-200 transition-transform duration-200 lg:static lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -123,7 +120,7 @@ export function AppShell({ children, unreadCount = 0 }: AppShellProps) {
             <div>
               <div className="text-sm font-bold tracking-tight text-white">PROJECT CONNECT</div>
               <div className="text-[10px] font-medium uppercase tracking-wider text-navy-300">
-                {user.department_name || "Enterprise Platform"}
+                {user.role === "super_admin" ? "Project Management Dept" : (user.department_name || "Enterprise Platform")}
               </div>
             </div>
           </div>
@@ -171,16 +168,16 @@ export function AppShell({ children, unreadCount = 0 }: AppShellProps) {
             <div className="font-semibold text-white truncate">{user.full_name}</div>
             <div className="mt-0.5 flex items-center justify-between text-navy-300">
               <span className="uppercase tracking-wider font-semibold text-[10px] text-sky-300">
-                {user.role.replace("_", " ")}
+                {user.role === "super_admin" ? "Project Management" : user.role.replace("_", " ")}
               </span>
-              <span className="truncate ml-2">{user.department_name || "System"}</span>
+              <span className="truncate ml-2">{user.department_name || "PMO"}</span>
             </div>
           </div>
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+      <div className="flex flex-1 flex-col min-w-0 h-screen overflow-hidden">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
@@ -197,9 +194,10 @@ export function AppShell({ children, unreadCount = 0 }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle compact />
             <button
               onClick={() => navigate("/notifications")}
-              className="relative rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+              className="relative rounded-lg border border-slate-200 dark:border-slate-700 p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
               title="Notifications"
             >
               <Bell className="h-4 w-4" />
@@ -224,8 +222,9 @@ export function AppShell({ children, unreadCount = 0 }: AppShellProps) {
               <div className="leading-tight">
                 <div className="text-xs font-semibold text-slate-800">{user.full_name}</div>
                 <div className="text-[11px] text-slate-500 capitalize">
-                  {user.department_name ? `${user.department_name} • ` : ""}
-                  {user.role.replace("_", " ")}
+                  {user.role === "super_admin"
+                    ? "Project Management Dept"
+                    : `${user.department_name ? `${user.department_name} • ` : ""}${user.role.replace("_", " ")}`}
                 </div>
               </div>
             </button>
@@ -240,7 +239,7 @@ export function AppShell({ children, unreadCount = 0 }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

@@ -21,6 +21,7 @@ export interface User {
   job_title: string | null;
   phone: string | null;
   is_active: boolean;
+  theme_preference?: "light" | "dark" | "system";
   last_login_at: string | null;
   created_at: string;
   permissions: UserPermissions;
@@ -119,6 +120,7 @@ export interface ProjectMilestone {
   department_name: string;
   title: string;
   milestone_type: string;
+  is_project_timeline?: boolean;
   preceding_department: string | null;
   description: string | null;
   start_date: string | null;
@@ -499,7 +501,7 @@ export interface CustomerInputItem {
   description: string;
   requested_by_id: number;
   requested_by_name: string;
-  client_contact_name: string;
+  client_name: string;
   requested_date: string;
   required_by_date: string;
   status: string;

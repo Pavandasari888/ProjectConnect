@@ -165,9 +165,16 @@ export function ProjectsPage() {
         </div>
         {canCreateProject && (
           <button
-            onClick={() => {
+            onClick={async () => {
+              let nextCode = `PRJ-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+              try {
+                const res = await apiRequest<{ next_code: string }>("/projects/next-code");
+                if (res?.next_code) nextCode = res.next_code;
+              } catch {
+                // keep fallback
+              }
               setForm({
-                project_code: `PRJ-2026-${String(projects.length + 10).padStart(3, "0")}`,
+                project_code: nextCode,
                 name: "",
                 client_name: "",
                 description: "",

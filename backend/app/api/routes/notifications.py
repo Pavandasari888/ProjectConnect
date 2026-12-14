@@ -182,6 +182,18 @@ def get_activity_feed(
         joinedload(ActivityLog.actor).joinedload(User.role),
         joinedload(ActivityLog.department),
         joinedload(ActivityLog.project),
+    ).filter(
+        ~ActivityLog.action.in_([
+            "LOGIN",
+            "LOGOUT",
+            "AUTH_LOGIN",
+            "AUTH_LOGOUT",
+            "USER_LOGIN",
+            "USER_LOGOUT",
+            "LOGIN_FAILED",
+            "SESSION_START",
+            "SESSION_END",
+        ])
     )
     if accessible_ids is not None:
         if not accessible_ids:

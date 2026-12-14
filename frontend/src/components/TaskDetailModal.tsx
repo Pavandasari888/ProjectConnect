@@ -29,7 +29,6 @@ interface TaskDetailModalProps {
 export function TaskDetailModal({
   taskId,
   projectMembers = [],
-  directory = [],
   onClose,
   onUpdated,
 }: TaskDetailModalProps) {
@@ -59,11 +58,6 @@ export function TaskDetailModal({
   // Creator closure
   const [closureComment, setClosureComment] = useState("");
   const [closeOpen, setCloseOpen] = useState(false);
-
-  // Reassign creator
-  const [reassignOpen, setReassignOpen] = useState(false);
-  const [newCreatorId, setNewCreatorId] = useState("");
-  const [reassignReason, setReassignReason] = useState("");
 
   // Audit tabs
   const [subTab, setSubTab] = useState<"discussion" | "submissions" | "history">("discussion");
@@ -95,7 +89,6 @@ export function TaskDetailModal({
     setAssignOpen(false);
     setSubmitOpen(false);
     setCloseOpen(false);
-    setReassignOpen(false);
     setChangesDeptId(null);
     loadTask(taskId);
   }, [taskId]);
@@ -114,11 +107,6 @@ export function TaskDetailModal({
   // Engineers in current manager's department who are members of this project
   const ownDeptProjectEngineers = projectMembers.filter(
     (m) => m.department_id === user?.department_id && m.role === "employee"
-  );
-
-  // Eligible Level 1 managers for creator reassignment
-  const eligibleCreators = directory.filter(
-    (u) => u.role === "department_admin" && u.is_active && u.id !== task?.created_by_id
   );
 
   const runAction = async (fn: () => Promise<void>, successText: string) => {
@@ -233,22 +221,6 @@ export function TaskDetailModal({
     );
   };
 
-  const handleReassignCreator = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCreatorId || !reassignReason.trim()) return;
-    runAction(
-      async () => {
-        await apiRequest(`/tasks/${taskId}/reassign-creator`, {
-          method: "POST",
-          body: JSON.stringify({ new_creator_id: Number(newCreatorId), reason: reassignReason.trim() }),
-        });
-        setReassignOpen(false);
-        setReassignReason("");
-      },
-      "Task creator reassigned."
-    );
-  };
-
   const handleStatusChange = (newStatus: "On Hold" | "Cancelled" | "In Progress") =>
     runAction(
       () =>
@@ -328,56 +300,9 @@ export function TaskDetailModal({
                       Cancel Task
                     </button>
                   )}
-                  {directory.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setReassignOpen((v) => !v)}
-                      className="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      Reassign Creator
-                    </button>
-                  )}
                 </div>
               )}
             </div>
-
-            {reassignOpen && (
-              <form onSubmit={handleReassignCreator} className="mt-2 rounded border border-slate-200 bg-white p-3 space-y-2">
-                <div className="font-bold text-slate-800">Controlled Creator Reassignment (Audited)</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <select
-                    required
-                    value={newCreatorId}
-                    onChange={(e) => setNewCreatorId(e.target.value)}
-                    className="input-field"
-                  >
-                    <option value="">Select new Level 1 Manager...</option>
-                    {eligibleCreators.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.full_name} ({m.department_name})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    required
-                    minLength={3}
-                    placeholder="Reason for reassignment..."
-                    value={reassignReason}
-                    onChange={(e) => setReassignReason(e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button type="button" onClick={() => setReassignOpen(false)} className="btn-secondary text-xs">
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn-primary text-xs">
-                    Confirm Reassignment
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
 
           {/* Participating Departments */}

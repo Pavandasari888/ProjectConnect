@@ -4,16 +4,17 @@ import { ShieldCheck, Lock, Mail, KeyRound, ArrowRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../api/client";
 import { Modal } from "../components/Modal";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 const DEMO_ACCOUNTS = [
-  { role: "Super Admin", email: "superadmin@projectconnect.demo", desc: "Users, Depts, Access Control & Audit" },
+  { role: "Project Management", email: "superadmin@projectconnect.demo", desc: "Global project monitoring, creation & audit" },
   { role: "Sales Admin", email: "sales.admin@projectconnect.demo", desc: "Creates projects & commercial handovers" },
   { role: "Design Admin", email: "design.admin@projectconnect.demo", desc: "Design timelines, P&IDs & ECM" },
-  { role: "Dev Admin", email: "dev.admin@projectconnect.demo", desc: "Development timelines & deliverables" },
-  { role: "Validation Admin", email: "val.admin@projectconnect.demo", desc: "Test plans, reports & acceptance" },
+  { role: "Dev Admin", email: "dev.admin@projectconnect.demo", desc: "Development Manager — backups, timelines & tasks" },
+  { role: "Validation Admin", email: "val.admin@projectconnect.demo", desc: "Validation Manager — DQ/IQ/OQ & acceptance" },
   { role: "Sales Exec", email: "sales.exec1@projectconnect.demo", desc: "Assigned to PRJ-2026-001 & 002" },
   { role: "Design Eng", email: "design.eng1@projectconnect.demo", desc: "Assigned to PRJ-2026-001 & 003" },
-  { role: "Dev Eng", email: "dev.eng1@projectconnect.demo", desc: "Assigned to PRJ-2026-001" },
+  { role: "Dev Eng", email: "dev.eng1@projectconnect.demo", desc: "Development Engineer — PRJ-2026-001" },
   { role: "Validation Eng", email: "val.eng1@projectconnect.demo", desc: "Assigned to PRJ-2026-001" },
 ];
 
@@ -106,6 +107,8 @@ export function LoginPage() {
           </p>
         </div>
 
+        {((import.meta as unknown as { env?: { DEV?: boolean; VITE_SHOW_DEMO_SHORTCUTS?: string } }).env?.DEV ||
+          (import.meta as unknown as { env?: { VITE_SHOW_DEMO_SHORTCUTS?: string } }).env?.VITE_SHOW_DEMO_SHORTCUTS === "true") && (
         <div className="mt-6 border-t border-navy-800 pt-5">
           <div className="text-xs font-semibold uppercase tracking-wider text-navy-300 mb-2">
             Demo Accounts (Password: <code className="text-amber-300">DemoPass@2026!</code>)
@@ -131,9 +134,13 @@ export function LoginPage() {
             ))}
           </div>
         </div>
+        )}
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-12">
+      <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-12">
+        <div className="w-full max-w-md flex justify-end mb-4">
+          <ThemeToggle compact />
+        </div>
         <div className="w-full max-w-md card p-8">
           <h2 className="text-xl font-bold text-slate-900">Sign in to Project Connect</h2>
           <p className="mt-1 text-sm text-slate-500">

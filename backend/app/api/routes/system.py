@@ -147,6 +147,18 @@ def get_system_audit_logs(
         joinedload(ActivityLog.actor).joinedload(User.role),
         joinedload(ActivityLog.department),
         joinedload(ActivityLog.project),
+    ).filter(
+        ~ActivityLog.action.in_([
+            "LOGIN",
+            "LOGOUT",
+            "AUTH_LOGIN",
+            "AUTH_LOGOUT",
+            "USER_LOGIN",
+            "USER_LOGOUT",
+            "LOGIN_FAILED",
+            "SESSION_START",
+            "SESSION_END",
+        ])
     )
     if action:
         q = q.filter(ActivityLog.action.ilike(f"%{action.strip()}%"))

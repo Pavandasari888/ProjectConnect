@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { apiRequest } from "./api/client";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ThemeProvider } from "./context/ThemeContext";
 import { AppShell } from "./layouts/AppShell";
 import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -20,7 +21,6 @@ import { CommunicationPage } from "./pages/CommunicationPage";
 import { CustomerInputsPage } from "./pages/CustomerInputsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { ReportsPage } from "./pages/ReportsPage";
-import { AccessControlPage } from "./pages/AccessControlPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { SystemSettingsPage } from "./pages/SystemSettingsPage";
 import { TasksPage } from "./pages/TasksPage";
@@ -86,18 +86,18 @@ function AppRoutes() {
       <Route path="/documents/:documentId" element={<ProtectedLayout unreadCount={unreadCount}><DocumentDetailPage /></ProtectedLayout>} />
       <Route path="/communication" element={<ProtectedLayout unreadCount={unreadCount} roles={["department_admin", "employee"]}><CommunicationPage /></ProtectedLayout>} />
 
-      {/* Engineering Changes: Department-wise Change Register accessible to authorized project users */}
-      <Route path="/change-requests" element={<ProtectedLayout unreadCount={unreadCount} roles={["department_admin", "employee"]} requirePerm="can_access_ecm"><ChangeRequestsPage /></ProtectedLayout>} />
-      <Route path="/change-requests/:ecrId" element={<ProtectedLayout unreadCount={unreadCount} roles={["department_admin", "employee"]} requirePerm="can_access_ecm"><ChangeRequestDetailPage /></ProtectedLayout>} />
+      {/* Engineering Changes: Department-wise Change Register accessible to authorized project users & Project Management */}
+      <Route path="/change-requests" element={<ProtectedLayout unreadCount={unreadCount} roles={["super_admin", "department_admin", "employee"]} requirePerm="can_access_ecm"><ChangeRequestsPage /></ProtectedLayout>} />
+      <Route path="/change-requests/:ecrId" element={<ProtectedLayout unreadCount={unreadCount} roles={["super_admin", "department_admin", "employee"]} requirePerm="can_access_ecm"><ChangeRequestDetailPage /></ProtectedLayout>} />
 
       <Route path="/time-tracking" element={<Navigate to="/" replace />} />
       <Route path="/customer-inputs" element={<ProtectedLayout unreadCount={unreadCount} roles={["department_admin", "employee"]}><CustomerInputsPage /></ProtectedLayout>} />
       <Route path="/notifications" element={<ProtectedLayout unreadCount={unreadCount}><NotificationsPage onUnreadChange={refreshUnread} /></ProtectedLayout>} />
-      <Route path="/reports" element={<ProtectedLayout unreadCount={unreadCount} roles={["department_admin"]} requirePerm="can_view_all_reports"><ReportsPage /></ProtectedLayout>} />
+      <Route path="/reports" element={<ProtectedLayout unreadCount={unreadCount} roles={["super_admin", "department_admin"]} requirePerm="can_view_all_reports"><ReportsPage /></ProtectedLayout>} />
       <Route path="/users" element={<ProtectedLayout unreadCount={unreadCount} roles={["super_admin", "department_admin"]}><UserManagementPage /></ProtectedLayout>} />
 
-      {/* Super Admin System Administration */}
-      <Route path="/access-control" element={<ProtectedLayout unreadCount={unreadCount} roles={["super_admin"]}><AccessControlPage /></ProtectedLayout>} />
+      {/* Project Management Administration (Access Control tab removed) */}
+      <Route path="/access-control" element={<Navigate to="/" replace />} />
       <Route path="/audit-logs" element={<ProtectedLayout unreadCount={unreadCount} roles={["super_admin"]}><AuditLogsPage /></ProtectedLayout>} />
       <Route path="/system-settings" element={<ProtectedLayout unreadCount={unreadCount} roles={["super_admin"]}><SystemSettingsPage /></ProtectedLayout>} />
       <Route path="/settings" element={<ProtectedLayout unreadCount={unreadCount}><SettingsPage /></ProtectedLayout>} />
@@ -110,9 +110,11 @@ function AppRoutes() {
 export function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <ThemeProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </ThemeProvider>
     </AuthProvider>
   );
 }

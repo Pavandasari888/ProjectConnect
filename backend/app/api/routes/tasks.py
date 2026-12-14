@@ -91,7 +91,7 @@ def _user_can_access_task(db: Session, user: User, task: ProjectTask) -> bool:
 
     lvl = get_role_level(user)
     if lvl == 0:
-        return perm_flag(user, "can_view_all_projects")
+        return True
 
     if task.created_by_id == user.id or task.original_creator_id == user.id:
         return True
@@ -935,16 +935,11 @@ def reassign_task_creator(
     current_user: User = Depends(require_role_level(1)),
     db: Session = Depends(get_db),
 ):
-    """Controlled audited reassignment if the original creator is inactive/deleted (or by Level 0 Super Admin)."""
-    task = _load_task(db, task_id)
-    assert_project_access(db, current_user, task.project_id)
-    lvl = get_role_level(current_user)
-    creator_active = task.created_by and task.created_by.is_active and not task.created_by.is_deleted
-    if lvl != 0 and creator_active:
-        raise HTTPException(
-            status_code=403,
-            detail="Controlled creator reassignment by another manager is only allowed when the current task creator is inactive.",
-        )
+    """Task creator ownership is permanent and immutable."""
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Task creator is permanent and cannot be changed or reassigned.",
+    )
 
     new_mgr = (
         db.query(User)

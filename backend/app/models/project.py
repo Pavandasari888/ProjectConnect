@@ -142,6 +142,7 @@ class ProjectMilestone(Base, TimestampMixin):
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(180), nullable=False)
     milestone_type: Mapped[str] = mapped_column(String(40), default="STANDARD", nullable=False)
+    is_project_timeline: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     preceding_department: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     due_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
